@@ -2,7 +2,7 @@ widget "app folder" {
   meta {
     owl: 21
     description: "Organize selected apps in a customizable, searchable home-screen folder."
-    version: "1.3.0"
+    version: "1.4.0"
     license: "MIT"
     category: "home"
   }
@@ -63,7 +63,7 @@ widget "app folder" {
 
   component AppIcon(app, iconSize) {
     if app.icon != null {
-      Image { src: app.icon; size: iconSize; label: app.name }
+      Image { src: app.icon; size: iconSize; label: app.name; tint: drawer.monochrome ? accent : null }
     } else {
       Box {
         size: iconSize
@@ -248,7 +248,7 @@ widget "app folder" {
               background: surface
               align: center
               if a.icon != null {
-                Image { src: a.icon; size: 14; label: a.name }
+                Image { src: a.icon; size: 14; label: a.name; tint: drawer.monochrome ? accent : null }
               } else {
                 Text { text: upper(sub(a.name, 0, 1)); fontSize: 9; color: accent }
               }
