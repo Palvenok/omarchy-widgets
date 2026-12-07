@@ -2,7 +2,7 @@ widget "app folder" {
   meta {
     owl: 21
     description: "Organize selected apps in a customizable, searchable home-screen folder."
-    version: "1.2.1"
+    version: "1.3.0"
     license: "MIT"
     category: "home"
   }
@@ -37,11 +37,7 @@ widget "app folder" {
   state query = ""
   state editing = false
   state expanded = false
-  state entrance = 1
   state actionKey = ""
-  state editTarget = false
-  state editProgress = 0
-  state reveal = 1
 
   let apps = drawer.apps ?? []
   let selected = picks.map(k => find(apps, a => a.key == k)).filter(a => a != null)
@@ -52,25 +48,18 @@ widget "app folder" {
   let maxShownApps = 60
   let browseColumns = min(editorColumns, max(1, len(selected)))
   let popupColumns = editing ? editorColumns : browseColumns
-  let popupCellTarget = 64
   let popupMaxWidth = max(280, min(420, (tileWidth ?? 64) * 6 - 8))
-  let browseWidth = min(popupMaxWidth, max(160, 24 + browseColumns * popupCellTarget + (browseColumns - 1) * 8))
-  let editorWidth = min(popupMaxWidth, 24 + editorColumns * popupCellTarget + (editorColumns - 1) * 8)
-  let editEase = editProgress * editProgress * (3 - 2 * editProgress)
-  let popupWidth = floor(browseWidth + (editorWidth - browseWidth) * editEase)
+  let browseWidth = min(popupMaxWidth, max(160, 24 + browseColumns * 64 + (browseColumns - 1) * 8))
+  let editorWidth = min(popupMaxWidth, 24 + editorColumns * 64 + (editorColumns - 1) * 8)
+  let popupWidth = editing ? editorWidth : browseWidth
   let popupCellWidth = floor((popupWidth - 24 - 8 * (popupColumns - 1)) / popupColumns)
   let popupIconSize = min(48, popupCellWidth - 8)
-  let entranceEase = 1 - (1 - entrance) * (1 - entrance)
-  let revealEase = 1 - (1 - reveal) * (1 - reveal)
   let browseRows = ceil(len(selected) / browseColumns)
   let editorRows = ceil(len(selected) / editorColumns)
   let editorAddRows = ceil(min(len(unpicked), maxShownApps) / editorColumns)
   let browseHeight = min(600, 88 + browseRows * 96 + (len(selected) == 0 ? 36 : 0))
   let editorHeight = min(600, 88 + editorRows * 128 + 116 + editorAddRows * 104 + (len(selected) == 0 ? 36 : 0))
-  let popupHeight = floor(browseHeight + (editorHeight - browseHeight) * editEase)
-  let editorChanging = editTarget ? editProgress < 1 : editProgress > 0
-  let hideContents = entrance < 1 || editorChanging
-  let transitionDim = max(1 - entranceEase, editorChanging ? (editTarget ? 1 - editEase : editEase) : 0)
+  let popupHeight = editing ? editorHeight : browseHeight
 
   component AppIcon(app, iconSize) {
     if app.icon != null {
@@ -96,42 +85,22 @@ widget "app folder" {
     }
   }
 
-  fps: expanded && (entrance < 1 || editorChanging || reveal < 1) ? 60 : 0
+  fps: expanded ? 60 : 0
 
-  every frame {
-    if expanded {
-      if entrance < 1 {
-        entrance = min(1, entrance + dt / 0.22)
-      }
-      if editTarget && editProgress < 1 {
-        editProgress = min(1, editProgress + dt / 0.28)
-        if editProgress >= 1 { editing = true }
-      } else if !editTarget && editProgress > 0 {
-        editProgress = max(0, editProgress - dt / 0.28)
-        if editProgress <= 0 { editing = false }
-      }
-      if entrance >= 1 && !editorChanging && reveal < 1 {
-        reveal = min(1, reveal + dt / 0.18)
-      }
-    }
-  }
-
-  onTap: { expanded = true; entrance = 0; editing = false; editTarget = false; editProgress = 0; reveal = 0 }
+  onTap: { expanded = true; editing = false; actionKey = "" }
 
   Box {
     fill: true
     Popup {
       visible: expanded
-      onDismiss: { expanded = false; editing = false; editTarget = false; editProgress = 0; actionKey = ""; entrance = 1; reveal = 1 }
+      onDismiss: { expanded = false; editing = false; actionKey = "" }
       width: popupWidth
       height: popupHeight
       position: below
-      background: mix(surface, black, 0.35 * transitionDim)
+      background: surface
       border: 1
       borderColor: border
       radius: 8 * corners
-      scale: 0.94 + entranceEase * 0.06
-      opacity: entranceEase
       Column {
         fill: true
         scroll: true
@@ -143,92 +112,84 @@ widget "app folder" {
           align: center
           Text { text: title; style: label; fontSize: 14; color: accent; weight: 1; maxLines: 1 }
           Button {
-            text: editTarget ? "✓" : "✎"
+            text: editing ? "✓" : "✎"
             width: 36
             padding: 0
-            onTap: { editTarget = !editTarget; query = ""; reveal = 0 }
+            onTap: { editing = !editing; query = ""; actionKey = "" }
           }
         }
 
-        if !hideContents {
-          Column {
-            fill: width
-            opacity: revealEase
-            scale: 0.96 + revealEase * 0.04
+        Column {
+          fill: width
 
-            if editing {
-              Input { text: title; placeholder: str.folder_name; onChange: title = value }
-            }
+          if editing {
+            Input { text: title; placeholder: str.folder_name; onChange: title = value }
+          }
 
-            if len(selected) == 0 {
-              Text { text: editing ? str.add_apps : str.empty; style: muted }
-            } else {
-              Grid {
-                columns: popupColumns
-                fill: width
-                gap: 8
-                for a, i in selected key a.key {
-                  Column {
-                    width: popupCellWidth
-                    padding: 4
-                    background: alpha(surface, 0.45)
-                    radius: 8 * corners
-                    align: center
-                    gap: 6
-                    onTap: {
-                      if !editing {
-                        open(a.key)
-                        expanded = false
-                        editing = false
-                        editTarget = false
-                        editProgress = 0
-                        actionKey = ""
-                        entrance = 1
-                        reveal = 1
-                      }
+          if len(selected) == 0 {
+            Text { text: editing ? str.add_apps : str.empty; style: muted }
+          } else {
+            Grid {
+              columns: popupColumns
+              fill: width
+              gap: 8
+              for a, i in selected key a.key {
+                Column {
+                  width: popupCellWidth
+                  padding: 4
+                  background: alpha(surface, 0.45)
+                  radius: 8 * corners
+                  align: center
+                  gap: 6
+                  onTap: {
+                    if !editing {
+                      open(a.key)
+                      expanded = false
+                      editing = false
+                      actionKey = ""
                     }
-                    AppTile { app: a; iconSize: popupIconSize }
-                    if editing {
-                      Row {
-                        Button { text: "⋯"; width: 48; onTap: actionKey = a.key }
-                        Popup {
-                          visible: actionKey == a.key
-                          onDismiss: actionKey = ""
-                          width: 160
-                          position: below
-                          Column {
-                            gap: 4
-                            padding: 8
-                            Button {
-                              text: "<<"
-                              visible: i > 0
-                              fill: width
-                              onTap: {
-                                let keys = selected.map(item => item.key)
-                                let above = keys[i - 1]
-                                let current = keys[i]
-                                picks = set(set(keys, i, above), i - 1, current)
-                                actionKey = ""
-                              }
+                  }
+                  AppTile { app: a; iconSize: popupIconSize }
+                  if editing {
+                    Row {
+                      Button { text: "⋯"; width: 48; onTap: actionKey = a.key }
+                      Popup {
+                        visible: actionKey == a.key
+                        onDismiss: actionKey = ""
+                        width: 160
+                        position: below
+                        Column {
+                          gap: 4
+                          padding: 8
+                          Button {
+                            text: "<<"
+                            visible: i > 0
+                            fill: width
+                            onTap: {
+                              let keys = selected.map(item => item.key)
+                              let above = keys[i - 1]
+                              let current = keys[i]
+                              picks = set(set(keys, i, above), i - 1, current)
+                              actionKey = ""
                             }
-                            Button {
-                              text: ">>"
-                              visible: i < len(selected) - 1
-                              fill: width
-                              onTap: {
-                                let keys = selected.map(item => item.key)
-                                let below = keys[i + 1]
-                                let current = keys[i]
-                                picks = set(set(keys, i, below), i + 1, current)
-                                actionKey = ""
-                              }
+                          }
+                          Button {
+                            text: ">>"
+                            visible: i < len(selected) - 1
+                            fill: width
+                            onTap: {
+                              let keys = selected.map(item => item.key)
+                              let below = keys[i + 1]
+                              let current = keys[i]
+                              picks = set(set(keys, i, below), i + 1, current)
+                              actionKey = ""
                             }
-                            Button {
-                              text: "X"
-                              color: red
-                              fill: width
-                              onTap: { picks = picks.filter(k => k != a.key); actionKey = "" }
-                            }
+                          }
+                          Button {
+                            text: "X"
+                            color: red
+                            fill: width
+                            onTap: { picks = picks.filter(k => k != a.key); actionKey = "" }
                           }
                         }
                       }
@@ -237,31 +198,31 @@ widget "app folder" {
                 }
               }
             }
+          }
 
-            if editing {
-              Text { text: str.add_app; style: label; color: accent }
-              Input { text: query; placeholder: str.search; onChange: query = value }
-              Grid {
-                columns: popupColumns
-                fill: width
-                gap: 8
-                for a in available.take(maxShownApps) key a.key {
-                  Column {
-                    width: popupCellWidth
-                    padding: 4
-                    background: alpha(surface, 0.45)
-                    radius: 8 * corners
-                    align: center
-                    gap: 6
-                    onTap: picks = flatten([picks, [a.key]])
-                    AppTile { app: a; iconSize: popupIconSize }
-                    Text { text: "+"; color: accent; align: center }
-                  }
+          if editing {
+            Text { text: str.add_app; style: label; color: accent }
+            Input { text: query; placeholder: str.search; onChange: query = value }
+            Grid {
+              columns: popupColumns
+              fill: width
+              gap: 8
+              for a in available.take(maxShownApps) key a.key {
+                Column {
+                  width: popupCellWidth
+                  padding: 4
+                  background: alpha(surface, 0.45)
+                  radius: 8 * corners
+                  align: center
+                  gap: 6
+                  onTap: picks = flatten([picks, [a.key]])
+                  AppTile { app: a; iconSize: popupIconSize }
+                  Text { text: "+"; color: accent; align: center }
                 }
               }
-              if len(available) > maxShownApps {
-                Text { text: str.first_60; style: muted }
-              }
+            }
+            if len(available) > maxShownApps {
+              Text { text: str.first_60; style: muted }
             }
           }
         }
